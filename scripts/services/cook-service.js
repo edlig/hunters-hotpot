@@ -1,4 +1,4 @@
-import { HOTPOT_CONFIG } from "../config.js";
+import { SocketService } from "./socket-service.js";
 
 export class CookService {
   /**
@@ -113,26 +113,34 @@ export class CookService {
    * Наложение эффектов на список акторов
    */
   static async applyEffectsToActors(actorIds, foodEffect) {
-    const effectsToCreate = [foodEffect].filter(e => e !== null && e !== undefined);
-    if (effectsToCreate.length === 0) return;
+    if (!foodEffect || !actorIds?.length) return;
 
-    for (let id of actorIds) {
+    // Если среди едоков есть чужие персонажи, а ГМ оффлайн — прерываем до начала списания,
+    // чтобы не накормить половину группы и не поломать остатки в рюкзаке.
+    const needsGM = actorIds.some(id => {
+      const a = game.actors.get(id);
+      return a && !a.isOwner;
+    });
+    if (needsGM && !game.users.activeGM) {
+      ui.notifications.error("Hunters Hotpot | Чтобы накормить союзников, ГМ должен быть в сети. Все порции сохранены в инвентаре.");
+      throw new Error("GM offline");
+    }
+
+    for (const id of actorIds) {
       const actor = game.actors.get(id);
       if (!actor) continue;
 
-      const toDelete = actor.effects.filter(e => {
-        const eName = e.name || "";
-        const isF = e.getFlag("hunters-hotpot", "isFood") || eName.includes("Сытость") || eName.includes("Испорченная жижа");
-        return isF;
-      }).map(e => e.id);
-
-      if (toDelete.length > 0) {
-        await actor.deleteEmbeddedDocuments("ActiveEffect", toDelete);
+      if (actor.isOwner) {
+        const oldIds = actor.effects
+          .filter(e => e.getFlag("hunters-hotpot", "isFood"))
+          .map(e => e.id);
+        if (oldIds.length > 0) {
+          await actor.deleteEmbeddedDocuments("ActiveEffect", oldIds);
+        }
+        await actor.createEmbeddedDocuments("ActiveEffect", [foundry.utils.deepClone(foodEffect)]);
+      } else {
+        await SocketService.applyFoodEffect(actor, foodEffect);
       }
-
-      // Накладываем свежие
-      const clonedEffects = effectsToCreate.map(e => foundry.utils.deepClone(e));
-      await actor.createEmbeddedDocuments("ActiveEffect", clonedEffects);
     }
   }
 

@@ -5,6 +5,7 @@ import { KitApp } from "./apps/kit-app.js";
 import { CraftPrepApp } from "./apps/craft-prep-app.js";
 import { CraftWorkApp } from "./apps/craft-work-app.js";
 import { registerSettings } from "./settings.js";
+import { SocketService } from "./services/socket-service.js";
 
 // Создаем API заранее
 const HuntersHotpotAPI = {
@@ -38,6 +39,7 @@ const HuntersHotpotAPI = {
 };
 
 Hooks.once("ready", async () => {
+  SocketService.init();
   async function loadRecipes() {
     try {
       const response = await fetch("modules/hunters-hotpot/data/recipes.json");
@@ -228,3 +230,101 @@ Hooks.on("dnd5e.getItemContextOptions", (item, options) => {
     });
   }
 });
+
+// // Перехватываем удаление/окончание боя
+// Hooks.on("deleteCombat", async (combat, options, userId) => {
+//     // Выполнять только у того ГМа, который нажал "Завершить бой"
+//     if (!game.user.isGM || game.user.id !== userId) return;
+
+//     // Собираем всех не-игровых персонажей из этого боя
+//     const npcCombatants = combat.combatants.filter(c => c.token && c.actor && !c.actor.hasPlayerOwner);
+//     if (npcCombatants.length === 0) return;
+
+//     let listHtml = "";
+//     npcCombatants.forEach(c => {
+//         const hp = c.actor.system.attributes?.hp?.value || 0;
+//         const isDead = hp <= 0;
+//         const type = c.actor.system.details?.type?.value || "beast";
+        
+//         listHtml += `
+//             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 4px; background: rgba(0,0,0,0.05); border-radius: 4px;">
+//                 <input type="checkbox" class="hh-gm-select-mob" data-token-id="${c.token.id}" ${isDead ? "checked" : ""}>
+//                 <img src="${c.token.texture.src}" width="24" height="24" style="border:none; border-radius: 4px;">
+//                 <div style="flex-grow: 1; line-height: 1.1;">
+//                     <div style="font-weight: bold; font-size: 13px;">${c.token.name}</div>
+//                     <div style="font-size: 11px; opacity: 0.7;">Тип: ${type} | ХП: <span style="color: ${isDead ? '#dc2626' : '#10b981'}">${hp}</span></div>
+//                 </div>
+//             </div>
+//         `;
+//     });
+
+//     const chatHtml = `
+//         <div class="hh-gm-harvest-panel" style="border: 1px solid #94a3b8; border-radius: 6px; padding: 8px; background: var(--dnd5e-color-card-background, #f8fafc);">
+//             <h3 style="margin: 0 0 8px; border-bottom: 2px solid #334155; font-size: 15px;"><i class="fas fa-skull"></i> Доступно для свежевания</h3>
+//             <p style="font-size: 12px; margin: 0 0 8px; opacity: 0.8;">Выберите существ для фазы лута. При утверждении их ХП опустится до 0.</p>
+//             <div style="max-height: 250px; overflow-y: auto; margin-bottom: 8px;">
+//                 ${listHtml}
+//             </div>
+//             <button class="hh-gm-confirm-harvest" style="width: 100%; background: #334155; color: white; border: none; border-radius: 4px; cursor: pointer;">Опубликовать для игроков</button>
+//         </div>
+//     `;
+
+//     // Отправляем ПРИВАТНОЕ сообщение ГМу
+//     await ChatMessage.create({
+//         speaker: { alias: "Hunters Hotpot" },
+//         content: chatHtml,
+//         whisper: ChatMessage.getWhisperRecipients("GM")
+//     });
+// });
+
+// // Оживляем кнопки в чате
+// Hooks.on("renderChatMessage", (message, html, data) => {
+//     // Ищем кнопку подтверждения в сообщении ГМа
+//     const confirmBtn = html[0].querySelector(".hh-gm-confirm-harvest");
+//     if (confirmBtn) {
+//         confirmBtn.addEventListener("click", async (e) => {
+//             e.preventDefault();
+//             if (!game.user.isGM) return;
+
+//             const panel = e.target.closest(".hh-gm-harvest-panel");
+//             const selectedTokens = [];
+            
+//             // Собираем галочки
+//             panel.querySelectorAll(".hh-gm-select-mob:checked").forEach(cb => {
+//                 selectedTokens.push(cb.dataset.tokenId);
+//             });
+
+//             if (selectedTokens.length === 0) {
+//                 return ui.notifications.warn("Выберите хотя бы одного монстра!");
+//             }
+
+//             // Убиваем тех, кто еще жив, и собираем данные для игроков
+//             const lobbyData = [];
+//             for (let id of selectedTokens) {
+//                 const tokenObj = canvas.tokens.get(id);
+//                 if (!tokenObj || !tokenObj.actor) continue;
+
+//                 // Если ХП больше нуля — добиваем
+//                 if (tokenObj.actor.system.attributes.hp.value > 0) {
+//                     await tokenObj.actor.update({ "system.attributes.hp.value": 0 });
+//                 }
+                
+//                 // Подготавливаем данные для лобби (тип, размер и т.д.)
+//                 lobbyData.push({
+//                     tokenId: id,
+//                     name: tokenObj.name,
+//                     img: tokenObj.document.texture.src,
+//                     type: tokenObj.actor.system.details?.type?.value || "beast",
+//                     size: tokenObj.actor.system.traits?.size || "med"
+//                 });
+//             }
+
+//             // Блокируем кнопку ГМа, чтобы не нажал дважды
+//             e.target.disabled = true;
+//             e.target.innerHTML = '<i class="fas fa-check"></i> Опубликовано';
+
+//             // Вызываем следующий этап (публикацию в общий чат)
+//             window.HuntersHotpot.createPlayerLobby(lobbyData);
+//         });
+//     }
+// });

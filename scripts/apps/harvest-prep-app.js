@@ -1,6 +1,7 @@
 import { HOTPOT_CONFIG } from "../config.js";
 import { HarvestService } from "../services/harvest-service.js";
 import { HarvestLootApp } from "./harvest-loot-app.js";
+import { SocketService } from "../services/socket-service.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -17,7 +18,7 @@ export class HarvestPrepApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static PARTS = { form: { template: "modules/hunters-hotpot/templates/harvest-prep.hbs" } };
 
-static async init(playerActor, targetToken) {
+  static async init(playerActor, targetToken) {
     try {
       HarvestService.validateTarget(targetToken);
 
@@ -26,9 +27,9 @@ static async init(playerActor, targetToken) {
 
       // МАГИЯ ДЛЯ ГМа: Если эффекта нет, но флаг висит -> очищаем флаги базы (ГМ сделал сброс крестиком)
       if (hasFlag && !hasEffect) {
-        await targetToken.actor.unsetFlag("hunters-hotpot", "isHarvestCompleted");
-        await targetToken.actor.unsetFlag("hunters-hotpot", "harvestSession");
-      } 
+        await SocketService.unsetFlag(targetToken.actor, "isHarvestCompleted");
+        await SocketService.unsetFlag(targetToken.actor, "harvestSession");
+      }
       // Если же висит клеймо завершения (и эффект на месте) -> блокируем
       else if (hasFlag || hasEffect) {
         throw new Error("Эта туша уже полностью освежевана и обобрана!");
@@ -126,21 +127,19 @@ static async init(playerActor, targetToken) {
       await HarvestService.consumeKitCharge(this.ctx.playerActor, this.ctx.kit, this.ctx.sizeData?.charge ?? 1);
     }
 
-    if (eligible.length === 0 && !essObtained) {
-      ui.notifications.warn(`Бросок (${totalCheck}) провален. Туша испорчена.`);
-      // Запечатываем тушу
-      await this.ctx.targetToken.actor.setFlag("hunters-hotpot", "isHarvestCompleted", true); 
-      await HarvestService.applyHarvestEffect(this.ctx); // Прячем токен
-      return;
-    }
+if (eligible.length === 0 && !essObtained) {
+  ui.notifications.warn(`Бросок (${totalCheck}) провален. Туша испорчена.`);
+  await SocketService.setFlag(this.ctx.targetToken.actor, "isHarvestCompleted", true);
+  await HarvestService.applyHarvestEffect(this.ctx);
+  return;
+}
 
-    // --- НОВОЕ: Записываем результаты броска во флаг монстра ---
-    await this.ctx.targetToken.actor.setFlag("hunters-hotpot", "harvestSession", {
-      actorId: this.ctx.playerActor.id,
-      rollData,
-      essObtained,
-      essData
-    });
+await SocketService.setFlag(this.ctx.targetToken.actor, "harvestSession", {
+  actorId: this.ctx.playerActor.id,
+  rollData,
+  essObtained,
+  essData
+});
 
     new HarvestLootApp(this.ctx, rollData, essObtained, essData).render(true);
   }

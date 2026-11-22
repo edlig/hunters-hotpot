@@ -1,12 +1,13 @@
 import { HOTPOT_CONFIG } from "../config.js";
 import { KitService } from "./kit-service.js";
+import { SocketService } from "../services/socket-service.js";
 
 export class HarvestService {
-static validateTarget(token) {
+  static validateTarget(token) {
     if (!token) throw new Error("Возьмите мертвого монстра в цель!");
     if (!token.actor) throw new Error("У этой цели нет листа персонажа.");
     if (token.actor.system.attributes.hp.value > 0) throw new Error("Оно еще живо! Сначала добейте.");
-    
+
     // Смотрим ТОЛЬКО на наличие эффекта. Удалишь эффект - вернешь тушу.
     const hasEffect = token.actor.effects.some(e => e.name === "Распотрошен" || e.label === "Распотрошен");
     if (hasEffect) {
@@ -50,20 +51,7 @@ static validateTarget(token) {
     };
 
     // 3. Вешаем эффект
-    if (actor.isOwner) {
-      // Есть права (ГМ) — вешаем напрямую
-      await actor.createEmbeddedDocuments("ActiveEffect", [effectData]);
-    }
-    else if (globalThis.MidiQOL?.socket) {
-      // Нет прав (Игрок) — отдаем объект Midi-QOL, он всё сделает за нас
-      await globalThis.MidiQOL.socket().executeAsGM("createEffects", {
-        actorUuid: actor.uuid,
-        effects: [effectData]
-      });
-    }
-    else {
-      console.warn("Hunters Hotpot | Нет прав на токен и не найден Midi-QOL. Эффекты не применены.");
-    }
+    await SocketService.createEffect(actor, effectData);
   }
 
   static async generateLoot(ctx, selections, rollData, essObtained, essData) {
@@ -79,7 +67,7 @@ static validateTarget(token) {
             value: 9999
           }
         },
-        flags: { "hunters-hotpot": { isGiftBag: true} }
+        flags: { "hunters-hotpot": { isGiftBag: true } }
       };
       const created = await ctx.playerActor.createEmbeddedDocuments("Item", [cData]);
       container = created[0];
