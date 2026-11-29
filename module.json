@@ -45,5 +45,5 @@
     }
   ],
   "manifest": "https://raw.githubusercontent.com/edlig/hunters-hotpot/main/module.json",
-  "download": "https://github.com/edlig/hunters-hotpot/archive/refs/heads/main.zip"
+  "download": "https://codeload.github.com/edlig/hunters-hotpot/zip/refs/heads/main"
 }
