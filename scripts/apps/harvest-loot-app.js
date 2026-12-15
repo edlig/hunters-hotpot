@@ -6,15 +6,23 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 export class HarvestLootApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
-    id: "hotpot-harvest-loot", classes: ["hunters-hotpot"], tag: "form",
-    window: { title: "Сбор компонентов", icon: "fas fa-cut" }, position: { width: 480, height: "auto" },
-    form: { handler: function (e, f, d) { this._onSubmit(e, f, d); }, closeOnSubmit: true }
+    id: "hotpot-harvest-loot",
+    classes: ["hunters-hotpot"],
+    tag: "form",
+    window: { title: "Сбор компонентов", icon: "fas fa-cut" },
+    position: { width: 480, height: "auto" },
+    form: { handler: function (e, f, d) { return this._onSubmit(e, f, d); }, closeOnSubmit: true }
   };
 
   static PARTS = { form: { template: "modules/hunters-hotpot/templates/harvest-loot.hbs" } };
 
   constructor(ctx, rollData, essObtained, essData, options = {}) {
-    super(options); this.ctx = ctx; this.rollData = rollData; this.essObtained = essObtained; this.essData = essData;
+    super(options);
+    this.ctx = ctx;
+    this.rollData = rollData;
+    this.essObtained = essObtained;
+    this.essData = essData;
+    this._isSubmitting = false;
   }
 
   async _prepareContext() {
@@ -22,14 +30,11 @@ export class HarvestLootApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const priceMod = this.rollData.isCrit ? 2 : 1;
     const maxSlots = this.ctx.sizeData.s;
 
-    // БАЛАНС: Считываем настройку множителя количества добычи
     const yieldMult = game.settings.get("hunters-hotpot", "harvestYieldMultiplier") ?? 1;
     const yieldPerSlot = Math.max(1, Math.floor(Math.pow(2, maxSlots - 3) * yieldMult));
     this.ctx.yieldPerSlot = yieldPerSlot;
 
-    // ВЕС: Экспоненциальный рост (х3 за каждый размер от Среднего).
     const weightMult = Math.pow(3, maxSlots - 2);
-
     const availableCategories = [];
 
     for (const [key, data] of Object.entries(HOTPOT_CONFIG.harvestCategories)) {
@@ -41,59 +46,80 @@ export class HarvestLootApp extends HandlebarsApplicationMixin(ApplicationV2) {
       const rows = [];
 
       if (data.u) {
-        // --- НЕДЕЛИМЫЕ КОМПОНЕНТЫ ---
         const totalW = Number((data.w * weightMult).toFixed(1));
-
         let slotsReq = 1;
         if (key === "appendage") slotsReq = yieldPerSlot;
         else if (key === "organ" || key === "focus" || key === "unique") slotsReq = yieldPerSlot / 2;
         else if (key === "gland") slotsReq = yieldPerSlot / 4;
 
         slotsReq = Math.max(1, Math.floor(slotsReq));
-
         const maxPossibleItems = Math.floor(maxSlots / slotsReq);
-
-        // ВСЕГДА выводим минимум 1 строку, даже если maxPossibleItems = 0 (не хватает слотов)
         const rowCount = Math.max(1, key === "unique" ? Math.min(1, maxPossibleItems) : Math.min(5, maxPossibleItems));
 
         for (let i = 0; i < rowCount; i++) {
           rows.push({
-            idx: i, isFirst: i === 0,
-            w: totalW, p: piecePrice, baseDc: data.dc,
-            categoryId: key, slotsReq: slotsReq, isIndivisible: true
+            idx: i,
+            isFirst: i === 0,
+            w: totalW,
+            p: piecePrice,
+            baseDc: data.dc,
+            categoryId: key,
+            slotsReq,
+            isIndivisible: true
           });
         }
       } else {
-        // --- МАССОВЫЕ КОМПОНЕНТЫ ---
         const rowCount = Math.min(maxSlots, 5);
         for (let i = 0; i < rowCount; i++) {
           rows.push({
-            idx: i, isFirst: i === 0,
-            w: Number(data.w.toFixed(1)), p: piecePrice, baseDc: data.dc,
-            categoryId: key, slotsReq: 1, isIndivisible: false
+            idx: i,
+            isFirst: i === 0,
+            w: Number(data.w.toFixed(1)),
+            p: piecePrice,
+            baseDc: data.dc,
+            categoryId: key,
+            slotsReq: 1,
+            isIndivisible: false
           });
         }
       }
 
       availableCategories.push({
-        id: key, label: data.label, dc: data.dc, img: data.img,
-        cIcon: cTag?.icon || "🧩", cLabel: cTag?.label || "Сырье",
-        presets: data.presets, isUnique: key === "unique", rows
+        id: key,
+        label: data.label,
+        dc: data.dc,
+        img: data.img,
+        cIcon: cTag?.icon || "🧩",
+        cLabel: cTag?.label || "Сырье",
+        presets: data.presets,
+        isUnique: key === "unique",
+        rows
       });
     }
 
     availableCategories.sort((a, b) => a.dc - b.dc);
-    return { ctx: this.ctx, rollData: this.rollData, essObtained: this.essObtained, essData: this.essData, categories: availableCategories };
+    return {
+      ctx: this.ctx,
+      rollData: this.rollData,
+      essObtained: this.essObtained,
+      essData: this.essData,
+      categories: availableCategories
+    };
   }
 
-  _onRender(context, options) {
-    super._onRender(context, options);
+  _onFirstRender(context, options) {
+    super._onFirstRender(context, options);
     this.element.addEventListener("change", (e) => {
       if (e.target.classList.contains("hh-preset-sel")) {
         const row = e.target.closest(".hh-li");
         const customInp = row.querySelector(".hh-custom-val");
-        if (e.target.value === "custom") { customInp.style.display = "block"; customInp.required = true; }
-        else { customInp.style.display = "none"; customInp.required = false; }
+        if (e.target.value === "custom") {
+          customInp.style.display = "block";
+          customInp.required = true;
+        } else {
+          customInp.style.display = "none";
+          customInp.required = false;
+        }
       }
 
       if (e.target.classList.contains("cb-slot")) {
@@ -117,7 +143,9 @@ export class HarvestLootApp extends HandlebarsApplicationMixin(ApplicationV2) {
       event.preventDefault();
       target.checked = false;
       totalUsedSlots = 0;
-      form.querySelectorAll(".cb-slot:checked").forEach(cb => totalUsedSlots += parseInt(cb.dataset.slots) || 1);
+      form.querySelectorAll(".cb-slot:checked").forEach(cb => {
+        totalUsedSlots += parseInt(cb.dataset.slots) || 1;
+      });
       return ui.notifications.warn(`Не хватает слотов! Этот кусок требует ${neededSlots} слота(ов).`);
     }
 
@@ -139,6 +167,9 @@ export class HarvestLootApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   async _onSubmit(event, form, formData) {
+    if (this._isSubmitting) return;
+    this._isSubmitting = true;
+
     const submitBtn = form.querySelector("#submit-btn");
     if (submitBtn) {
       submitBtn.disabled = true;
@@ -148,7 +179,7 @@ export class HarvestLootApp extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       const isCompleted = this.ctx.targetToken.actor.getFlag("hunters-hotpot", "isHarvestCompleted");
       if (isCompleted) {
-        this.close(); // Принудительно закрываем окно хитрецу
+        this.close();
         throw new Error("Кто-то уже обобрал эту тушу!");
       }
 
@@ -160,30 +191,53 @@ export class HarvestLootApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const catId = row.dataset.cat;
         const catData = HOTPOT_CONFIG.harvestCategories[catId];
 
-        let finalName = catId === "unique" ? (row.querySelector(".hh-custom-val").value || "Неопознанная часть") : row.querySelector(".hh-preset-sel").value;
-        if (finalName === "custom") finalName = row.querySelector(".hh-custom-val").value || "Часть туши";
+        let finalName = catId === "unique"
+          ? (row.querySelector(".hh-custom-val").value || "Неопознанная часть")
+          : row.querySelector(".hh-preset-sel").value;
+        if (finalName === "custom") {
+          finalName = row.querySelector(".hh-custom-val").value || "Часть туши";
+        }
+
         const finalQuantity = catData.u ? 1 : yieldPerSlot;
 
         selections.push({
-          id: foundry.utils.randomID(), name: `${finalName} (${this.ctx.mName})`, img: catData.img, dc: catData.dc,
-          w: parseFloat(cb.dataset.w), p: parseFloat(cb.dataset.p), slots: parseInt(cb.dataset.slots) || 1, q: finalQuantity,
-          base: catData.cookBase, cType: catData.cType, u: catData.u, sType: this.ctx.mType
+          id: foundry.utils.randomID(),
+          name: `${finalName} (${this.ctx.mName})`,
+          img: catData.img,
+          dc: catData.dc,
+          w: parseFloat(cb.dataset.w),
+          p: parseFloat(cb.dataset.p),
+          slots: parseInt(cb.dataset.slots) || 1,
+          q: finalQuantity,
+          base: catData.cookBase,
+          cType: catData.cType,
+          u: catData.u,
+          sType: this.ctx.mType
         });
       });
 
-      if (selections.length === 0 && !this.essObtained) throw new Error("Вы ничего не собрали!");
+      if (selections.length === 0 && !this.essObtained) {
+        throw new Error("Вы ничего не собрали!");
+      }
 
-      const createdItems = await HarvestService.generateLoot(this.ctx, selections, this.rollData, this.essObtained, this.essData);
+      const createdItems = await HarvestService.generateLoot(
+        this.ctx,
+        selections,
+        this.rollData,
+        this.essObtained,
+        this.essData
+      );
 
       await SocketService.setFlag(this.ctx.targetToken.actor, "isHarvestCompleted", true);
       await SocketService.unsetFlag(this.ctx.targetToken.actor, "harvestSession");
       await HarvestService.applyHarvestEffect(this.ctx);
 
-      HarvestService.sendReport(this.ctx, createdItems, this.rollData, selections.length);
+      const usedSlots = selections.reduce((sum, s) => sum + (Number(s.slots) || 1), 0);
+      HarvestService.sendReport(this.ctx, createdItems, this.rollData, usedSlots);
       ui.notifications.info("Сбор успешно завершен!");
-
     } catch (error) {
       ui.notifications.error(error.message);
+      this._isSubmitting = false;
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.innerHTML = '<i class="fas fa-cut"></i> Забрать трофеи';

@@ -130,11 +130,11 @@ export const HOTPOT_CONFIG = {
 
     getEssence: (cr) => {
         if (cr < 3) return null;
-        if (cr <= 6) return { id: "uncommon", dc: 25, p: 100, name: "Слабая Эссенция", img: "icons/magic/light/explosion-star-small-teal.webp" };
-        if (cr <= 11) return { id: "rare", dc: 30, p: 1200, name: "Грубая Эссенция", img: "icons/magic/light/explosion-star-blue.webp" };
-        if (cr <= 17) return { id: "veryRare", dc: 35, p: 15000, name: "Мощная Эссенция", img: "icons/magic/light/explosion-star-pink.webp" };
-        if (cr <= 24) return { id: "legendary", dc: 40, p: 40000, name: "Мифическая Эссенция", img: "icons/magic/light/explosion-star-large-orange.webp" };
-        return { id: "artifact", dc: 50, p: 80000, name: "Божественная Эссенция", img: "icons/magic/light/explosion-star-glow-blue-purple.webp" };
+        if (cr <= 6) return { id: "uncommon", dc: 20, p: 100, name: "Слабая Эссенция", img: "icons/magic/light/explosion-star-small-teal.webp" };
+        if (cr <= 11) return { id: "rare", dc: 25, p: 1200, name: "Грубая Эссенция", img: "icons/magic/light/explosion-star-blue.webp" };
+        if (cr <= 17) return { id: "veryRare", dc: 30, p: 15000, name: "Мощная Эссенция", img: "icons/magic/light/explosion-star-pink.webp" };
+        if (cr <= 24) return { id: "legendary", dc: 35, p: 40000, name: "Мифическая Эссенция", img: "icons/magic/light/explosion-star-large-orange.webp" };
+        return { id: "artifact", dc: 40, p: 80000, name: "Божественная Эссенция", img: "icons/magic/light/explosion-star-glow-blue-purple.webp" };
     },
 
     craftTags: {

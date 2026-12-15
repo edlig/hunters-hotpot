@@ -54,7 +54,7 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
       formattedGroups[key] = items.map(i => {
         const q = Number(i.system.quantity || 1);
         const baseW = Number(i.system.weight?.value || 0);
-        const totalW = baseW * q; // Полный вес всего стака
+        const totalW = baseW * q;
 
         const isU = i.flags["hunters-hotpot"].slotsUsed > 1 || totalW >= 200 || ["Сердце", "Печень", "Глаз", "Мозг", "Яйцо"].some(n => i.name.includes(n));
 
@@ -62,7 +62,7 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
           id: i.id,
           name: q > 1 ? `${i.name} (x${q})` : i.name,
           img: i.img,
-          w: Number(totalW.toFixed(2)), // В интерфейс уходит вес всего стака
+          w: Number(totalW.toFixed(2)),
           isU,
           type: i.flags["hunters-hotpot"].sourceType || "beast"
         };
@@ -70,6 +70,7 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     return { helpers, hasHelpers: helpers.length > 0, typeOptions, essencesList, groups: formattedGroups };
   }
+
   _onRender(context, options) {
     super._onRender(context, options);
     this._updatePotUI();
@@ -97,10 +98,9 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (activeGroup) activeGroup.style.display = "block";
 
     let curWeight = 0;
-    let typeWeights = {}; // Для динамического определения типа прямо в UI
+    let typeWeights = {};
 
     if (activeGroup) {
-      // Сортируем так же, как в сабмите, чтобы UI не врал насчет доминирующего типа
       const checked = Array.from(activeGroup.querySelectorAll('.ing-cb:checked'));
       checked.sort((a, b) => {
         const uA = a.dataset.u === "true";
@@ -131,7 +131,6 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
       potEl.style.color = curWeight >= requiredWeight ? "#10b981" : "#ef4444";
     }
 
-    // --- НОВОЕ: Показ/скрытие стихии ---
     let dominantType = "beast";
     if (Object.keys(typeWeights).length > 0) {
       dominantType = Object.keys(typeWeights).reduce((a, b) => typeWeights[a] > typeWeights[b] ? a : b);
@@ -163,7 +162,6 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const { baseType, portions, essId } = formData.object;
     const reqPortions = parseInt(portions) || 1;
 
-    // Считываем настройку веса порции из настроек мира
     const weightPerPortion = game.settings.get("hunters-hotpot", "cookPortionWeight") || 2;
     const requiredWeight = reqPortions * weightPerPortion;
 
@@ -191,15 +189,13 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const roll = await new Roll("1d20").evaluate();
     const totalCheck = roll.total + conMod + pb + helperBonus;
 
-    // 1. Определяем исход готовки
     let outcome = "normal";
     if (totalCheck <= baseDC - 5) {
       outcome = "ruined";
     } else if (roll.total === 20 || totalCheck >= baseDC + 10) {
-      outcome = "positive"; // Шедевр!
+      outcome = "positive";
     }
 
-    // 2. Бросаем кубик эссенции
     let essDice = "1";
     if (essId !== "none") {
       const eItem = this.actor.items.get(essId);
@@ -209,7 +205,6 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const essRoll = await new Roll(essDice).evaluate();
     const essFlat = essRoll.total;
 
-    // 3. Высчитываем перевес и доминирующий тип монстра
     let typeWeights = {};
     let targetW = requiredWeight;
 
@@ -221,7 +216,6 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
       typeWeights[s.type] = (typeWeights[s.type] || 0) + take;
     }
 
-    // 4. ТЕПЕРЬ считаем финальные порции (так как targetW посчитан)
     const finalPortions = targetW < 0 ? reqPortions + Math.floor(Math.abs(targetW) / weightPerPortion) : reqPortions;
 
     let dominantType = "beast";
@@ -229,14 +223,12 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
       dominantType = Object.keys(typeWeights).reduce((a, b) => typeWeights[a] > typeWeights[b] ? a : b);
     }
 
-    // 5. Выбор стихии для драконов и элементалей
     let dmgType = HOTPOT_CONFIG.damageMapping[dominantType] || "fire";
     if (dominantType === "dragon" || dominantType === "elemental") {
       const customDmg = form.querySelector("#custom-dmg-type");
       if (customDmg) dmgType = customDmg.value;
     }
 
-// 1. Собираем имена ингредиентов
     const ingredientNames = new Set();
     for (let s of selected) {
       const item = this.actor.items.get(s.id);
@@ -248,15 +240,19 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const ingredientsText = Array.from(ingredientNames).join(", ");
 
-    // 2. Списываем ингредиенты
     await CookService.consumeIngredients(this.actor, selected, requiredWeight, essId);
 
-    // 3. Генерируем эффект и СОЗДАЕМ ЕДУ В РЮКЗАКЕ ДО открытия окна!
     const specificStat = HOTPOT_CONFIG.statMapping[dominantType] || "con";
     const recipe = HOTPOT_CONFIG.cooking.recipes.tier1[baseType];
     const foodEffect = CookService.generateEffectData(outcome, recipe, essDice, essFlat, dmgType, dominantType, specificStat, this.actor);
-    
-    const createdItems = await CookService.createLeftovers(this.actor, finalPortions, foodEffect, outcome === "ruined");
+
+    // Повар сразу пробует блюдо (или получает отравление) — закрытие окна раздачи не спасет от жижи
+    await CookService.applyEffectsToActors([this.actor.id], foodEffect);
+
+    const remainingPortions = Math.max(0, finalPortions - 1);
+    const createdItems = remainingPortions > 0
+      ? await CookService.createLeftovers(this.actor, remainingPortions, foodEffect, outcome === "ruined")
+      : [];
     const leftoverItemId = createdItems.length > 0 ? createdItems[0].id : null;
 
     const formulaStr = `1к20[<b>${roll.total}</b>] ${conMod >= 0 ? '+' + conMod : conMod}(Тел) ${pb > 0 ? '+' + pb + '(Инстр.)' : ''} ${helperBonus > 0 ? '+' + helperBonus + '(Помощь)' : ''}`;
@@ -264,10 +260,15 @@ export class CookApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const ctx = {
       cookActor: this.actor, outcome, baseType, recipe,
       essDice, essFlat, dmgType, dominantType, specificStat,
-      finalPortions, totalCheck, baseDC, formulaStr, selectedItems: selected, reqPortions, requiredWeight, essId,
-      ingredientsText, foodEffect, leftoverItemId // <-- Передаем эффект и ID созданного предмета!
+      finalPortions: remainingPortions, totalCheck, baseDC, formulaStr, selectedItems: selected, reqPortions, requiredWeight, essId,
+      ingredientsText, foodEffect, leftoverItemId,
+      initialFedNames: [this.actor.name]
     };
 
-    new CookDistributeApp(ctx).render(true);
+    if (remainingPortions > 0) {
+      new CookDistributeApp(ctx).render(true);
+    } else {
+      await CookService.sendCookReport(ctx, [this.actor.name], 0);
+    }
   }
 }

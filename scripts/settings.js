@@ -34,4 +34,13 @@ export function registerSettings() {
     hint: "Сколько кусков мяса/шкур выпадает за 1 слот туши. Множитель применяется к базовой формуле размера существа.",
     scope: "world", config: true, type: Number, default: 1
   });
+
+  game.settings.register(mod, "essenceDcModifier", {
+  name: "Модификатор СЛ эссенции",
+  hint: "Положительное число увееличивает сложность получения эссенции, отрицательное — повышает.",
+  scope: "world",
+  config: true,
+  type: Number,
+  default: 0
+});
 }
